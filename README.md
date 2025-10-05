@@ -1,4 +1,4 @@
-# 📊 Filipino Emigrants Dashboard
+# Filipino Emigrants Dashboard
 
 A comprehensive web application for tracking and visualizing Filipino emigration data with Firebase integration and advanced analytics.
 
@@ -37,7 +37,7 @@ A comprehensive web application for tracking and visualizing Filipino emigration
 - Smooth animations and transitions
 - Mobile-responsive design
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
@@ -101,7 +101,7 @@ year,single,married,widower,separated,divorced,notReported
 
 See `sample-data.csv` for a complete example.
 
-## 🎯 Usage
+## Usage
 
 ### Dashboard View
 
@@ -199,7 +199,7 @@ firebase deploy
 
 This project is developed for educational purposes as part of Case Study #2.
 
-## 👥 Contributors
+## Contributors
 
 - Your Name - Initial development
 
@@ -227,7 +227,7 @@ For issues or questions, please contact the development team or refer to the doc
 
 ---
 
-# **Built with ❤️ for Filipino Emigration Data Analysis**
+# **Built with for Filipino Emigration Data Analysis**
 
 - **Frontend**: React, Vite
 - **Backend**: Firebase (Firestore, Authentication)
