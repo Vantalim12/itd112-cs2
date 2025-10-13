@@ -1,54 +1,23 @@
 import React, { useState } from "react";
-import {
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-} from "firebase/auth";
+import { signInWithPopup, signOut } from "firebase/auth";
 import { auth, googleProvider } from "../firebase";
 
 function Auth({ user }) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [isLogin, setIsLogin] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  const handleEmailAuth = async (e) => {
-    e.preventDefault();
-    if (!email || !password) {
-      setError("Please fill in all fields");
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-
-    try {
-      if (isLogin) {
-        await signInWithEmailAndPassword(auth, email, password);
-      } else {
-        await createUserWithEmailAndPassword(auth, email, password);
-      }
-      setEmail("");
-      setPassword("");
-    } catch (error) {
-      console.error("Authentication error:", error);
-      setError(getErrorMessage(error.code));
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleGoogleAuth = async () => {
     setLoading(true);
     setError("");
-
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
       console.error("Google authentication error:", error);
-      setError(getErrorMessage(error.code));
+      setError(
+        error.code === "auth/popup-closed-by-user"
+          ? "Sign-in was cancelled."
+          : "An error occurred. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -63,26 +32,11 @@ function Auth({ user }) {
     }
   };
 
-  const getErrorMessage = (errorCode) => {
-    switch (errorCode) {
-      case "auth/user-not-found":
-        return "No account found with this email";
-      case "auth/wrong-password":
-        return "Incorrect password";
-      case "auth/email-already-in-use":
-        return "An account with this email already exists";
-      case "auth/weak-password":
-        return "Password should be at least 6 characters";
-      case "auth/invalid-email":
-        return "Invalid email address";
-      case "auth/popup-closed-by-user":
-        return "Google sign-in was cancelled";
-      default:
-        return "An error occurred. Please try again.";
-    }
+  const handleAnonymousUpload = () => {
+    window.location.hash = "#upload";
+    window.dispatchEvent(new CustomEvent("navigateToUpload"));
   };
 
-  // If user is logged in, show user info and logout button
   if (user) {
     return (
       <div className="auth-section">
@@ -90,18 +44,7 @@ function Auth({ user }) {
           {user.photoURL ? (
             <img src={user.photoURL} alt="Profile" className="user-avatar" />
           ) : (
-            <div
-              className="user-avatar"
-              style={{
-                background: "#0088FE",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "white",
-                fontWeight: "bold",
-                fontSize: "1.2rem",
-              }}
-            >
+            <div className="user-avatar-placeholder">
               {user.email?.charAt(0).toUpperCase()}
             </div>
           )}
@@ -112,7 +55,7 @@ function Auth({ user }) {
         </div>
         <button
           onClick={handleLogout}
-          className="sign-out-btn"
+          className="btn-primary" // Using new button class
           disabled={loading}
         >
           {loading ? "Signing out..." : "Sign Out"}
@@ -121,7 +64,6 @@ function Auth({ user }) {
     );
   }
 
-  // If user is not logged in, show sign-in button
   return (
     <div className="auth-section">
       <button
@@ -131,11 +73,10 @@ function Auth({ user }) {
       >
         {loading ? "Signing in..." : "Sign In with Google"}
       </button>
-      {error && (
-        <p style={{ color: "#ff6b6b", fontSize: "0.85rem", marginTop: "10px" }}>
-          {error}
-        </p>
-      )}
+      <button onClick={handleAnonymousUpload} className="anonymous-upload-btn">
+        View Services
+      </button>
+      {error && <p className="auth-error">{error}</p>}
     </div>
   );
 }

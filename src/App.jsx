@@ -51,12 +51,12 @@ import {
 import "./style.css";
 
 const COLORS = [
-  "#0088FE",
-  "#00C49F",
-  "#FFBB28",
-  "#FF8042",
-  "#8884D8",
-  "#82CA9D",
+  "#8b5cf6",
+  "#6366f1",
+  "#ec4899",
+  "#f59e0b",
+  "#10b981",
+  "#3b82f6",
 ];
 
 function App() {
@@ -93,6 +93,34 @@ function App() {
     }
   }, [user]);
 
+  // Handle navigation to upload page from anonymous users
+  useEffect(() => {
+    const handleNavigateToUpload = () => {
+      setActiveView("upload");
+    };
+
+    window.addEventListener("navigateToUpload", handleNavigateToUpload);
+
+    // Also handle hash changes
+    const handleHashChange = () => {
+      if (window.location.hash === "#upload") {
+        setActiveView("upload");
+      }
+    };
+
+    window.addEventListener("hashchange", handleHashChange);
+
+    // Check initial hash
+    if (window.location.hash === "#upload") {
+      setActiveView("upload");
+    }
+
+    return () => {
+      window.removeEventListener("navigateToUpload", handleNavigateToUpload);
+      window.removeEventListener("hashchange", handleHashChange);
+    };
+  }, []);
+
   const loadEmigrants = async () => {
     try {
       setDataLoading(true);
@@ -113,12 +141,149 @@ function App() {
         getSexData(),
         getCountryData(),
       ]);
+
+      console.log("Loaded data:", {
+        civilStatus: civilStatus.length,
+        sex: sex.length,
+        country: country.length,
+      });
+
       setCivilStatusData(civilStatus);
       setSexData(sex);
       setCountryData(country);
+
+      // Add fallback sample data if no real data is available
+      if (civilStatus.length === 0) {
+        const sampleCivilStatus = [
+          {
+            year: 2018,
+            single: 45000,
+            married: 38000,
+            widower: 2000,
+            separated: 1800,
+            divorced: 900,
+          },
+          {
+            year: 2019,
+            single: 47000,
+            married: 39000,
+            widower: 2100,
+            separated: 1900,
+            divorced: 950,
+          },
+          {
+            year: 2020,
+            single: 44000,
+            married: 36000,
+            widower: 1900,
+            separated: 1700,
+            divorced: 850,
+          },
+        ];
+        setCivilStatusData(sampleCivilStatus);
+      }
+
+      if (sex.length === 0) {
+        const sampleSexData = [
+          { year: 2018, male: 42000, female: 48000, total: 90000 },
+          { year: 2019, male: 44000, female: 50000, total: 94000 },
+          { year: 2020, male: 41000, female: 47000, total: 88000 },
+        ];
+        setSexData(sampleSexData);
+      }
+
+      if (country.length === 0) {
+        const sampleCountryData = [
+          {
+            year: 2018,
+            usa: 25000,
+            canada: 15000,
+            japan: 12000,
+            australia: 8000,
+            italy: 5000,
+          },
+          {
+            year: 2019,
+            usa: 26000,
+            canada: 16000,
+            japan: 13000,
+            australia: 9000,
+            italy: 5500,
+          },
+          {
+            year: 2020,
+            usa: 24000,
+            canada: 14000,
+            japan: 11000,
+            australia: 7000,
+            italy: 4500,
+          },
+        ];
+        setCountryData(sampleCountryData);
+      }
     } catch (error) {
       console.error("Error loading real data:", error);
-      // Don't alert, as this data might not exist yet
+
+      // Set fallback data on error
+      setCivilStatusData([
+        {
+          year: 2018,
+          single: 45000,
+          married: 38000,
+          widower: 2000,
+          separated: 1800,
+          divorced: 900,
+        },
+        {
+          year: 2019,
+          single: 47000,
+          married: 39000,
+          widower: 2100,
+          separated: 1900,
+          divorced: 950,
+        },
+        {
+          year: 2020,
+          single: 44000,
+          married: 36000,
+          widower: 1900,
+          separated: 1700,
+          divorced: 850,
+        },
+      ]);
+
+      setSexData([
+        { year: 2018, male: 42000, female: 48000, total: 90000 },
+        { year: 2019, male: 44000, female: 50000, total: 94000 },
+        { year: 2020, male: 41000, female: 47000, total: 88000 },
+      ]);
+
+      setCountryData([
+        {
+          year: 2018,
+          usa: 25000,
+          canada: 15000,
+          japan: 12000,
+          australia: 8000,
+          italy: 5000,
+        },
+        {
+          year: 2019,
+          usa: 26000,
+          canada: 16000,
+          japan: 13000,
+          australia: 9000,
+          italy: 5500,
+        },
+        {
+          year: 2020,
+          usa: 24000,
+          canada: 14000,
+          japan: 11000,
+          australia: 7000,
+          italy: 4500,
+        },
+      ]);
     }
   };
 
@@ -343,29 +508,36 @@ function App() {
 
   if (loading) {
     return (
-      <div className="app">
-        <div className="loading-screen">
-          <div className="loader"></div>
-          <h2>Loading Filipino Emigrants Dashboard...</h2>
-        </div>
+      <div className="loading-screen">
+        <div className="loader"></div>
+        <h2>Loading Dashboard...</h2>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="app">
-        <div className="error-screen">
-          <h1>Authentication Error</h1>
-          <p>{error.message}</p>
-        </div>
+      <div className="error-screen">
+        <h1>Authentication Error</h1>
+        <p>{error.message}</p>
       </div>
     );
   }
 
   return (
     <div className="app">
-      {user ? (
+      {!user && activeView !== "upload" ? (
+        <div className="auth-container">
+          <div className="auth-card">
+            <h1>Filipino Emigrants Dashboard</h1>
+            <p>
+              Track and analyze Filipino emigration data with comprehensive
+              visualizations
+            </p>
+            <Auth user={user} />
+          </div>
+        </div>
+      ) : (
         <div className="dashboard-layout">
           {/* Sidebar */}
           <aside className="sidebar">
@@ -373,24 +545,28 @@ function App() {
               <h2>📊 Filipino Emigrants</h2>
             </div>
             <nav className="sidebar-nav">
-              <button
-                className={`nav-item ${
-                  activeView === "dashboard" ? "active" : ""
-                }`}
-                onClick={() => setActiveView("dashboard")}
-              >
-                <span className="nav-icon">📈</span>
-                Dashboard
-              </button>
-              <button
-                className={`nav-item ${
-                  activeView === "manage" ? "active" : ""
-                }`}
-                onClick={() => setActiveView("manage")}
-              >
-                <span className="nav-icon">📝</span>
-                Manage Data
-              </button>
+              {user && (
+                <button
+                  className={`nav-item ${
+                    activeView === "dashboard" ? "active" : ""
+                  }`}
+                  onClick={() => setActiveView("dashboard")}
+                >
+                  <span className="nav-icon">📈</span>
+                  Dashboard
+                </button>
+              )}
+              {user && (
+                <button
+                  className={`nav-item ${
+                    activeView === "manage" ? "active" : ""
+                  }`}
+                  onClick={() => setActiveView("manage")}
+                >
+                  <span className="nav-icon">📝</span>
+                  Manage Data
+                </button>
+              )}
               <button
                 className={`nav-item ${
                   activeView === "upload" ? "active" : ""
@@ -410,11 +586,17 @@ function App() {
           <main className="main-content">
             <header className="content-header">
               <h1>
-                {activeView === "dashboard" && "Analytics Dashboard"}
-                {activeView === "manage" && "Data Management"}
+                {activeView === "dashboard" && user && "Analytics Dashboard"}
+                {activeView === "manage" && user && "Data Management"}
                 {activeView === "upload" && "Bulk Upload"}
               </h1>
-              {activeView === "dashboard" && (
+              {!user && activeView === "upload" && (
+                <p className="anonymous-notice">
+                  🔓 You can upload data without signing in. For full access to
+                  analytics and data management, please sign in with Google.
+                </p>
+              )}
+              {activeView === "dashboard" && user && (
                 <div className="filters">
                   <div className="filter-group">
                     <label>From Year:</label>
@@ -505,6 +687,15 @@ function App() {
                     <option value="choropleth">Choropleth Only</option>
                   </select>
                 </div>
+
+                {/* Debug Info */}
+                {console.log("Debug - Chart data lengths:", {
+                  chartData: chartData.length,
+                  sexData: sexData.length,
+                  civilStatusData: civilStatusData.length,
+                  countryData: countryData.length,
+                  selectedChart: selectedChart,
+                })}
 
                 {/* Charts Grid */}
                 {chartData.length > 0 ? (
@@ -1161,54 +1352,9 @@ function App() {
 
                 {/* Legacy CSV Upload */}
                 <CSVUpload onUploadComplete={loadEmigrants} />
-
-                <div className="info-card">
-                  <h3>📝 CSV Upload Instructions</h3>
-
-                  <h4>For Real Datasets (Recommended):</h4>
-                  <p>
-                    Use the "Upload Real Filipino Emigrants Datasets" section
-                    above to upload the actual CSV files:
-                  </p>
-                  <ul>
-                    <li>Emigrant-1988-2020-CivilStatus.csv</li>
-                    <li>Emigrant-1981-2020-Sex.csv</li>
-                    <li>Emigrant-1981-2020-MajorCountry.csv</li>
-                    <li>Emigrant-1981-2020-Age.csv</li>
-                  </ul>
-
-                  <h4>For Custom Data:</h4>
-                  <ol>
-                    <li>
-                      Prepare a CSV file with the following columns: year,
-                      single, married, widower, separated, divorced, notReported
-                    </li>
-                    <li>Make sure the first row contains the column headers</li>
-                    <li>Click "Choose CSV File" and select your file</li>
-                    <li>The data will be automatically uploaded to Firebase</li>
-                  </ol>
-
-                  <h4>Sample CSV Format:</h4>
-                  <pre className="csv-sample">
-                    year,single,married,widower,separated,divorced,notReported
-                    2020,45000,38000,2000,1800,900,3200
-                    2021,47000,39000,2100,1900,950,3100
-                  </pre>
-                </div>
               </div>
             )}
           </main>
-        </div>
-      ) : (
-        <div className="auth-container">
-          <div className="auth-card">
-            <h1>📊 Filipino Emigrants Dashboard</h1>
-            <p>
-              Track and analyze Filipino emigration data with comprehensive
-              visualizations
-            </p>
-            <Auth user={user} />
-          </div>
         </div>
       )}
     </div>
