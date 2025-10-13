@@ -14,7 +14,7 @@ import {
 // Upload Civil Status data
 export const uploadCivilStatusData = async (data) => {
   const batch = writeBatch(db);
-  const collectionRef = collection(db, "civilStatus");
+  const collectionRef = collection(db, "emigrants"); // Changed from "civilStatus" to "emigrants"
 
   data.forEach((record) => {
     const docRef = doc(collectionRef);

@@ -13,17 +13,34 @@ export const parseCivilStatusData = (csvText) => {
     const line = lines[i].trim();
     if (!line) continue;
 
-    const values = line.split(",").map((v) => v.trim().replace(/[" ]/g, ""));
+    // Better CSV parsing that handles quoted fields with commas
+    const values = [];
+    let current = "";
+    let inQuotes = false;
+
+    for (let j = 0; j < line.length; j++) {
+      const char = line[j];
+
+      if (char === '"') {
+        inQuotes = !inQuotes;
+      } else if (char === "," && !inQuotes) {
+        values.push(current.trim().replace(/[" ]/g, ""));
+        current = "";
+      } else {
+        current += char;
+      }
+    }
+    values.push(current.trim().replace(/[" ]/g, ""));
 
     if (values[0] && !isNaN(parseInt(values[0]))) {
       data.push({
         year: parseInt(values[0]),
-        single: parseInt(values[1]) || 0,
-        married: parseInt(values[2]) || 0,
-        widower: parseInt(values[3]) || 0,
-        separated: parseInt(values[4]) || 0,
-        divorced: parseInt(values[5]) || 0,
-        notReported: parseInt(values[6]) || 0,
+        single: parseInt(values[1].replace(/,/g, "")) || 0,
+        married: parseInt(values[2].replace(/,/g, "")) || 0,
+        widower: parseInt(values[3].replace(/,/g, "")) || 0,
+        separated: parseInt(values[4].replace(/,/g, "")) || 0,
+        divorced: parseInt(values[5].replace(/,/g, "")) || 0,
+        notReported: parseInt(values[6].replace(/,/g, "")) || 0,
       });
     }
   }

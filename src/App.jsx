@@ -43,6 +43,11 @@ import {
   getCountryData,
   getCountryTotals,
 } from "./services/dataService";
+import {
+  deleteZeroRecords,
+  migrateCivilStatusToEmigrants,
+  deleteAllFromCollection,
+} from "./services/cleanupService";
 import "./style.css";
 
 const COLORS = [
@@ -1054,8 +1059,105 @@ function App() {
 
             {activeView === "upload" && (
               <div className="upload-container">
+                {/* Database Cleanup Tools */}
+                <div className="cleanup-section">
+                  <h3>🧹 Database Cleanup Tools</h3>
+                  <p className="cleanup-description">
+                    Use these tools to clean up your database before uploading
+                    new data
+                  </p>
+                  <div className="cleanup-buttons">
+                    <button
+                      onClick={async () => {
+                        if (
+                          window.confirm(
+                            "Delete all zero-value records from the emigrants collection? This cannot be undone."
+                          )
+                        ) {
+                          try {
+                            setDataLoading(true);
+                            const count = await deleteZeroRecords();
+                            alert(`Deleted ${count} zero-value records`);
+                            await loadEmigrants();
+                          } catch (error) {
+                            console.error(
+                              "Error deleting zero records:",
+                              error
+                            );
+                            alert("Error deleting records: " + error.message);
+                          } finally {
+                            setDataLoading(false);
+                          }
+                        }
+                      }}
+                      disabled={dataLoading}
+                      className="btn-warning"
+                    >
+                      Delete Zero Records
+                    </button>
+
+                    <button
+                      onClick={async () => {
+                        if (
+                          window.confirm(
+                            "Copy data from civilStatus collection to emigrants collection? This will add the data without deleting anything."
+                          )
+                        ) {
+                          try {
+                            setDataLoading(true);
+                            const count = await migrateCivilStatusToEmigrants();
+                            alert(
+                              `Migrated ${count} records from civilStatus to emigrants`
+                            );
+                            await loadEmigrants();
+                          } catch (error) {
+                            console.error("Error migrating data:", error);
+                            alert("Error migrating data: " + error.message);
+                          } finally {
+                            setDataLoading(false);
+                          }
+                        }
+                      }}
+                      disabled={dataLoading}
+                      className="btn-secondary"
+                    >
+                      Migrate civilStatus → emigrants
+                    </button>
+
+                    <button
+                      onClick={async () => {
+                        if (
+                          window.confirm(
+                            "Delete ALL records from emigrants collection? This cannot be undone!"
+                          )
+                        ) {
+                          try {
+                            setDataLoading(true);
+                            const count = await deleteAllFromCollection(
+                              "emigrants"
+                            );
+                            alert(
+                              `Deleted ${count} records from emigrants collection`
+                            );
+                            await loadEmigrants();
+                          } catch (error) {
+                            console.error("Error deleting all records:", error);
+                            alert("Error deleting records: " + error.message);
+                          } finally {
+                            setDataLoading(false);
+                          }
+                        }
+                      }}
+                      disabled={dataLoading}
+                      className="btn-danger"
+                    >
+                      Delete All Emigrants Data
+                    </button>
+                  </div>
+                </div>
+
                 {/* Real Dataset Uploader */}
-                <RealDataUploader onUploadComplete={loadRealData} />
+                <RealDataUploader onUploadComplete={loadEmigrants} />
 
                 {/* Legacy CSV Upload */}
                 <CSVUpload onUploadComplete={loadEmigrants} />
