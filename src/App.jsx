@@ -996,13 +996,16 @@ function App() {
                       selectedChart === "candlestick") &&
                       sexData.length > 0 && (
                         <div className="chart-card">
-                          <h3>📊 Candlestick: Male vs Female Emigrants</h3>
+                          <h3>
+                            📊 Candlestick: Male vs Female Emigrants (1981-2020)
+                          </h3>
                           <p className="chart-description">
-                            Candlestick-style visualization showing male and
-                            female emigrant patterns
+                            Classic candlestick pattern visualization showing
+                            male vs female emigrant trends from 1981-2020
                           </p>
                           <CandlestickChart
                             data={sexData.sort((a, b) => a.year - b.year)}
+                            height={450}
                           />
                         </div>
                       )}

@@ -12,6 +12,7 @@
     "vite": "^7.1.6"
   },
   "dependencies": {
+    "chartjs-chart-geo": "^4.3.6",
     "firebase": "^12.4.0",
     "papaparse": "^5.5.3",
     "react": "^19.1.1",
