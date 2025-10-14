@@ -48,6 +48,7 @@ import {
   migrateCivilStatusToEmigrants,
   deleteAllFromCollection,
 } from "./services/cleanupService";
+import { getRegionalData } from "./services/regionalDataService";
 import "./style.css";
 
 const COLORS = [
@@ -65,6 +66,7 @@ function App() {
   const [civilStatusData, setCivilStatusData] = useState([]);
   const [sexData, setSexData] = useState([]);
   const [countryData, setCountryData] = useState([]);
+  const [regionalData, setRegionalData] = useState([]);
   const [formData, setFormData] = useState({
     year: "",
     single: "",
@@ -90,6 +92,7 @@ function App() {
       setCivilStatusData([]);
       setSexData([]);
       setCountryData([]);
+      setRegionalData([]);
     }
   }, [user]);
 
@@ -136,21 +139,24 @@ function App() {
 
   const loadRealData = async () => {
     try {
-      const [civilStatus, sex, country] = await Promise.all([
+      const [civilStatus, sex, country, regional] = await Promise.all([
         getCivilStatusData(),
         getSexData(),
         getCountryData(),
+        getRegionalData(),
       ]);
 
       console.log("Loaded data:", {
         civilStatus: civilStatus.length,
         sex: sex.length,
         country: country.length,
+        regional: regional.length,
       });
 
       setCivilStatusData(civilStatus);
       setSexData(sex);
       setCountryData(country);
+      setRegionalData(regional);
 
       // Add fallback sample data if no real data is available
       if (civilStatus.length === 0) {
@@ -1027,19 +1033,21 @@ function App() {
                         </div>
                       )}
 
-                    {/* 9. CHOROPLETH - Geographic Distribution */}
+                    {/* 9. CHOROPLETH - Philippine Regions Map */}
                     {(selectedChart === "all" ||
-                      selectedChart === "choropleth") &&
-                      countryData.length > 0 && (
-                        <div className="chart-card">
-                          <h3>🗺️ Choropleth: Top Destination Countries</h3>
-                          <p className="chart-description">
-                            Color-coded visualization of Filipino emigrant
-                            destinations by country
-                          </p>
-                          <ChoroplethMap data={getCountryTotals(countryData)} />
-                        </div>
-                      )}
+                      selectedChart === "choropleth") && (
+                      <div className="chart-card">
+                        <h3>
+                          🗺️ Choropleth: Filipino Emigrants by Region of Origin
+                        </h3>
+                        <p className="chart-description">
+                          Interactive map showing Filipino emigrant distribution
+                          across Philippine regions (1988-2020). Filter by year
+                          range to explore temporal patterns.
+                        </p>
+                        <ChoroplethMap data={regionalData} height={700} />
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="empty-state">

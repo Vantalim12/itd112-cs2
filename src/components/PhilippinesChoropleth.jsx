@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -13,6 +13,12 @@ import {
   ColorScale,
   ProjectionScale,
 } from "chartjs-chart-geo";
+import {
+  getRegionalData,
+  aggregateByYearRange,
+  getTotalsByRegion,
+  calculateRegionalStats,
+} from "../services/regionalDataService";
 
 // Register Chart.js components
 ChartJS.register(
@@ -27,550 +33,413 @@ ChartJS.register(
   ProjectionScale
 );
 
-const PhilippinesChoropleth = ({ data, height = 700 }) => {
-  const chartRef = useRef(null);
-  const chartInstance = useRef(null);
-  const [topoData, setTopoData] = useState(null);
+const PhilippinesChoropleth = ({ height = 700 }) => {
   const [loading, setLoading] = useState(true);
-  const [showFallback, setShowFallback] = useState(false);
+  const [error, setError] = useState(null);
+  const [regionalData, setRegionalData] = useState([]);
+  const [geoJSON, setGeoJSON] = useState(null);
+  const [viewMode, setViewMode] = useState("total"); // 'total' or 'filtered'
+  const [yearRange, setYearRange] = useState({ start: "", end: "" });
+  const [stats, setStats] = useState(null);
 
-  // Process real data from Firebase to get regional emigrant statistics
-  const processRegionalData = () => {
-    console.log("Processing data for choropleth:", data);
+  const chartRef = useRef(null);
+  const chartInstanceRef = useRef(null);
 
-    // Base regional data with population statistics
-    const baseRegionData = {
-      "National Capital Region": { population: 13484462, code: "NCR" },
-      "Ilocos Region": { population: 5301139, code: "I" },
-      "Cagayan Valley": { population: 3685744, code: "II" },
-      "Central Luzon": { population: 12422172, code: "III" },
-      CALABARZON: { population: 16195042, code: "IV-A" },
-      MIMAROPA: { population: 3228558, code: "IV-B" },
-      "Bicol Region": { population: 6057727, code: "V" },
-      "Western Visayas": { population: 7954723, code: "VI" },
-      "Central Visayas": { population: 8081988, code: "VII" },
-      "Eastern Visayas": { population: 4547150, code: "VIII" },
-      "Zamboanga Peninsula": { population: 3875576, code: "IX" },
-      "Northern Mindanao": { population: 5022768, code: "X" },
-      "Davao Region": { population: 5243536, code: "XI" },
-      SOCCSKSARGEN: { population: 4545276, code: "XII" },
-      Caraga: { population: 2804788, code: "XIII" },
-      "Cordillera Administrative Region": { population: 1797660, code: "CAR" },
-      "Bangsamoro Autonomous Region in Muslim Mindanao": {
-        population: 4404288,
-        code: "BARMM",
-      },
-    };
-
-    // If we have real data, try to extract regional information
-    if (data && Array.isArray(data) && data.length > 0) {
-      // Calculate total emigrants from your real data
-      const totalEmigrants = data.reduce((sum, item) => {
-        const value =
-          typeof item.total === "number"
-            ? item.total
-            : typeof item.emigrants === "number"
-            ? item.emigrants
-            : typeof item.value === "number"
-            ? item.value
-            : 0;
-        return sum + value;
-      }, 0);
-
-      console.log("Total emigrants from data:", totalEmigrants);
-
-      // Distribute emigrants across regions based on realistic proportions
-      const regionProportions = {
-        "National Capital Region": 0.25, // 25% - Highest emigration
-        CALABARZON: 0.18, // 18% - Second highest
-        "Central Luzon": 0.12, // 12%
-        "Central Visayas": 0.1, // 10%
-        "Western Visayas": 0.08, // 8%
-        "Ilocos Region": 0.07, // 7%
-        "Davao Region": 0.06, // 6%
-        "Bicol Region": 0.05, // 5%
-        "Northern Mindanao": 0.04, // 4%
-        "Eastern Visayas": 0.03, // 3%
-        MIMAROPA: 0.02, // 2%
-        // Remaining regions get smaller shares
-        "Cagayan Valley": 0.015,
-        "Zamboanga Peninsula": 0.015,
-        SOCCSKSARGEN: 0.01,
-        Caraga: 0.008,
-        "Cordillera Administrative Region": 0.005,
-        "Bangsamoro Autonomous Region in Muslim Mindanao": 0.003,
-      };
-
-      // Calculate emigrants for each region
-      Object.keys(baseRegionData).forEach((regionName) => {
-        const proportion = regionProportions[regionName] || 0.001;
-        baseRegionData[regionName].emigrants = Math.round(
-          totalEmigrants * proportion
-        );
-      });
-    } else {
-      // Fallback to sample data if no real data available
-      console.log("Using fallback regional data");
-      Object.keys(baseRegionData).forEach((regionName) => {
-        const proportion = Math.random() * 0.1 + 0.02; // Random between 2-12%
-        baseRegionData[regionName].emigrants = Math.round(50000 * proportion);
-      });
-    }
-
-    return baseRegionData;
-  };
-
-  const regionData = processRegionalData();
-
-  // Calculate density (emigrants per 100k population)
-  const getEmigrantDensity = (regionName) => {
-    const region = regionData[regionName];
-    if (!region) return 0;
-    return (region.emigrants / region.population) * 100000;
-  };
-
-  // Load Philippines GeoJSON data
+  // Load GeoJSON and regional data
   useEffect(() => {
-    const loadGeoData = async () => {
+    const loadData = async () => {
       try {
-        // Use a reliable Philippines GeoJSON from a CDN
-        const response = await fetch(
-          "https://raw.githubusercontent.com/deldersveld/topojson/master/countries/philippines/philippines-regions.json"
-        );
+        setLoading(true);
+        setError(null);
 
-        if (!response.ok) {
-          // Try alternative source
-          const altResponse = await fetch(
-            "https://raw.githubusercontent.com/holtzy/D3-graph-gallery/master/DATA/world.geojson"
-          );
+        console.log("Loading GeoJSON and regional data...");
 
-          if (altResponse.ok) {
-            const worldData = await altResponse.json();
-            // Filter for Philippines
-            const philippinesFeatures = worldData.features.filter(
-              (feature) =>
-                feature.properties.NAME === "Philippines" ||
-                feature.properties.name === "Philippines" ||
-                feature.properties.ADMIN === "Philippines"
-            );
-
-            if (philippinesFeatures.length > 0) {
-              setTopoData({
-                type: "FeatureCollection",
-                features: philippinesFeatures,
-              });
-            } else {
-              throw new Error("Philippines not found in world data");
-            }
-          } else {
-            throw new Error("Failed to load geographic data");
-          }
-        } else {
-          const geoData = await response.json();
-
-          // Check if it's TopoJSON and convert if needed
-          if (geoData.type === "Topology") {
-            // If it's TopoJSON, we need to convert it
-            // For now, use our local GeoJSON as fallback
-            setTopoData(createProperGeoJSON());
-          } else {
-            setTopoData(geoData);
-          }
+        // Load GeoJSON
+        const geoResponse = await fetch("/PH_Adm1_Regions.shp.json");
+        if (!geoResponse.ok) {
+          throw new Error("Failed to load GeoJSON file");
         }
-      } catch (error) {
-        console.error("Error loading GeoJSON data:", error);
-        // Use proper GeoJSON data
-        setTopoData(createProperGeoJSON());
-      } finally {
+        const geoData = await geoResponse.json();
+        console.log("GeoJSON loaded, type:", geoData.type);
+
+        // Handle TopoJSON format
+        let features;
+        if (geoData.type === "Topology") {
+          console.log("Converting TopoJSON to GeoJSON...");
+          // Convert TopoJSON to GeoJSON
+          const topojson = await import("topojson-client");
+          const objectKey = Object.keys(geoData.objects)[0];
+          console.log("TopoJSON object key:", objectKey);
+          features = topojson.feature(geoData, geoData.objects[objectKey]);
+          console.log(
+            "Converted features:",
+            features.features?.length,
+            "regions"
+          );
+        } else {
+          console.log("Using GeoJSON directly");
+          features = geoData;
+          console.log(
+            "GeoJSON features:",
+            features.features?.length,
+            "regions"
+          );
+        }
+
+        setGeoJSON(features);
+
+        // Load regional data
+        console.log("Loading regional CSV data...");
+        const data = await getRegionalData();
+        console.log("Regional data loaded:", data.length, "regions");
+        setRegionalData(data);
+
+        // Calculate initial stats
+        const initialStats = calculateRegionalStats(getTotalsByRegion(data));
+        console.log("Stats calculated:", initialStats);
+        setStats(initialStats);
+
+        setLoading(false);
+        console.log("Data loading complete!");
+      } catch (err) {
+        console.error("Error loading data:", err);
+        setError(err.message);
         setLoading(false);
       }
     };
 
-    loadGeoData();
+    loadData();
   }, []);
 
-  // Create proper GeoJSON data for Philippines regions
-  const createProperGeoJSON = () => {
-    return {
-      type: "FeatureCollection",
-      features: [
-        {
-          type: "Feature",
-          properties: { name: "National Capital Region", region: "NCR" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [120.8, 14.3],
-                [121.3, 14.3],
-                [121.3, 14.9],
-                [120.8, 14.9],
-                [120.8, 14.3],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "Ilocos Region", region: "I" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [119.8, 15.0],
-                [121.2, 15.0],
-                [121.2, 18.8],
-                [119.8, 18.8],
-                [119.8, 15.0],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "Cagayan Valley", region: "II" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [121.0, 16.0],
-                [122.5, 16.0],
-                [122.5, 18.5],
-                [121.0, 18.5],
-                [121.0, 16.0],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "Central Luzon", region: "III" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [119.8, 14.0],
-                [122.0, 14.0],
-                [122.0, 16.5],
-                [119.8, 16.5],
-                [119.8, 14.0],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "CALABARZON", region: "IV-A" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [120.8, 13.5],
-                [122.0, 13.5],
-                [122.0, 14.8],
-                [120.8, 14.8],
-                [120.8, 13.5],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "MIMAROPA", region: "IV-B" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [119.5, 12.0],
-                [121.5, 12.0],
-                [121.5, 14.0],
-                [119.5, 14.0],
-                [119.5, 12.0],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "Bicol Region", region: "V" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [122.5, 12.5],
-                [124.5, 12.5],
-                [124.5, 14.5],
-                [122.5, 14.5],
-                [122.5, 12.5],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "Western Visayas", region: "VI" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [121.5, 10.0],
-                [123.0, 10.0],
-                [123.0, 12.0],
-                [121.5, 12.0],
-                [121.5, 10.0],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "Central Visayas", region: "VII" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [123.0, 9.5],
-                [124.5, 9.5],
-                [124.5, 11.5],
-                [123.0, 11.5],
-                [123.0, 9.5],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "Eastern Visayas", region: "VIII" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [124.5, 10.0],
-                [126.0, 10.0],
-                [126.0, 12.5],
-                [124.5, 12.5],
-                [124.5, 10.0],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "Zamboanga Peninsula", region: "IX" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [121.5, 6.5],
-                [123.5, 6.5],
-                [123.5, 8.5],
-                [121.5, 8.5],
-                [121.5, 6.5],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "Northern Mindanao", region: "X" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [123.5, 7.5],
-                [125.5, 7.5],
-                [125.5, 9.5],
-                [123.5, 9.5],
-                [123.5, 7.5],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "Davao Region", region: "XI" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [125.0, 5.5],
-                [127.0, 5.5],
-                [127.0, 8.0],
-                [125.0, 8.0],
-                [125.0, 5.5],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "SOCCSKSARGEN", region: "XII" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [123.5, 5.0],
-                [125.5, 5.0],
-                [125.5, 7.5],
-                [123.5, 7.5],
-                [123.5, 5.0],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: { name: "Caraga", region: "XIII" },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [125.5, 7.5],
-                [127.0, 7.5],
-                [127.0, 10.0],
-                [125.5, 10.0],
-                [125.5, 7.5],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: {
-            name: "Cordillera Administrative Region",
-            region: "CAR",
-          },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [120.5, 16.0],
-                [121.5, 16.0],
-                [121.5, 17.5],
-                [120.5, 17.5],
-                [120.5, 16.0],
-              ],
-            ],
-          },
-        },
-        {
-          type: "Feature",
-          properties: {
-            name: "Bangsamoro Autonomous Region in Muslim Mindanao",
-            region: "BARMM",
-          },
-          geometry: {
-            type: "Polygon",
-            coordinates: [
-              [
-                [121.0, 4.5],
-                [123.0, 4.5],
-                [123.0, 7.0],
-                [121.0, 7.0],
-                [121.0, 4.5],
-              ],
-            ],
-          },
-        },
-      ],
-    };
-  };
-
-  // Create chart when data is loaded
+  // Create/update chart when data or filters change
   useEffect(() => {
-    if (!topoData || !chartRef.current) return;
-
-    // Destroy existing chart
-    if (chartInstance.current) {
-      chartInstance.current.destroy();
+    if (!chartRef.current || !geoJSON || !regionalData.length || loading) {
+      console.log("Chart creation skipped:", {
+        hasCanvas: !!chartRef.current,
+        hasGeoJSON: !!geoJSON,
+        hasRegionalData: regionalData.length > 0,
+        loading,
+      });
+      return;
     }
 
-    const ctx = chartRef.current.getContext("2d");
+    console.log("Creating/updating chart...");
 
-    // Debug: Log the loaded data
-    console.log("Loaded GeoJSON features:", topoData.features);
-    console.log("Available region data keys:", Object.keys(regionData));
+    // Destroy existing chart
+    if (chartInstanceRef.current) {
+      console.log("Destroying existing chart");
+      chartInstanceRef.current.destroy();
+    }
 
-    // Prepare data for the chart
-    const chartData = topoData.features.map((feature) => {
-      const regionName = feature.properties.name || feature.properties.NAME;
-      const density = getEmigrantDensity(regionName);
+    // Prepare data based on view mode
+    let displayData;
+    if (viewMode === "filtered" && (yearRange.start || yearRange.end)) {
+      const start = parseInt(yearRange.start) || 1988;
+      const end = parseInt(yearRange.end) || 2020;
+      displayData = aggregateByYearRange(regionalData, start, end);
+      const filteredStats = calculateRegionalStats(displayData);
+      setStats(filteredStats);
+    } else {
+      displayData = getTotalsByRegion(regionalData);
+    }
 
-      console.log(`Region: ${regionName}, Density: ${density}`);
+    // Create region name mapping for matching
+    const regionNameMap = {
+      "Ilocos Region": "Region I",
+      "Cagayan Valley": "Region II",
+      "Central Luzon": "Region III",
+      CALABARZON: "Region IV-A",
+      MIMAROPA: "Region IV-B",
+      "Bicol Region": "Region V",
+      "Western Visayas": "Region VI",
+      "Central Visayas": "Region VII",
+      "Eastern Visayas": "Region VIII",
+      "Zamboanga Peninsula": "Region IX",
+      "Northern Mindanao": "Region X",
+      "Davao Region": "Region XI",
+      SOCCSKSARGEN: "Region XII",
+      Caraga: "Region XIII",
+      "National Capital Region": "NCR",
+      "Cordillera Administrative Region": "CAR",
+      Bangsamoro: "BARMM",
+      "Autonomous Region in Muslim Mindanao": "BARMM",
+    };
+
+    // Match GeoJSON features with data
+    console.log("Matching GeoJSON features with regional data...");
+    console.log(
+      "Display data regions:",
+      displayData.map((d) => d.region)
+    );
+
+    const chartData = geoJSON.features.map((feature) => {
+      // GeoJSON uses adm1_en property with format like "Region I (Ilocos Region)"
+      const featureName =
+        feature.properties.adm1_en ||
+        feature.properties.NAME_1 ||
+        feature.properties.name ||
+        feature.properties.REGION;
+
+      console.log(
+        "Processing feature:",
+        featureName,
+        "| Properties:",
+        feature.properties
+      );
+
+      // Extract region code from GeoJSON format
+      // e.g., "Region I (Ilocos Region)" -> "Region I"
+      // e.g., "NCR (National Capital Region)" -> "NCR"
+      let regionCode = null;
+      if (featureName) {
+        // Check if it starts with "Region" or known codes
+        if (featureName.startsWith("Region")) {
+          // Extract "Region I", "Region IV-A", etc.
+          const match = featureName.match(/^(Region [IVX\-A-B]+)/);
+          regionCode = match ? match[1] : null;
+        } else if (featureName.startsWith("NCR")) {
+          regionCode = "NCR";
+        } else if (featureName.startsWith("CAR")) {
+          regionCode = "CAR";
+        } else if (
+          featureName.includes("ARMM") ||
+          featureName.includes("Bangsamoro") ||
+          featureName.includes("BARMM")
+        ) {
+          regionCode = "BARMM";
+        }
+      }
+
+      // Try to find matching region
+      let matchedRegion = null;
+      if (regionCode) {
+        matchedRegion = displayData.find((r) => r.region === regionCode);
+      }
+
+      // Fallback: try direct name matching
+      if (!matchedRegion && featureName) {
+        matchedRegion = displayData.find(
+          (r) =>
+            r.region === featureName ||
+            (r.fullName && r.fullName.includes(featureName)) ||
+            featureName.includes(r.region) ||
+            regionNameMap[featureName] === r.region
+        );
+      }
+
+      // Additional fallback
+      if (!matchedRegion && featureName) {
+        for (const [geoName, standardName] of Object.entries(regionNameMap)) {
+          if (featureName.includes(geoName)) {
+            matchedRegion = displayData.find((r) => r.region === standardName);
+            break;
+          }
+        }
+      }
+
+      console.log(
+        "Match result:",
+        featureName,
+        "->",
+        regionCode,
+        "->",
+        matchedRegion
+          ? `${matchedRegion.region}: ${matchedRegion.total}`
+          : "NO MATCH"
+      );
 
       return {
         feature: feature,
-        value: density,
+        value: matchedRegion ? matchedRegion.total : 0,
       };
     });
 
-    console.log("Creating Chart.js Geo choropleth with data:", chartData);
-    console.log("Canvas context:", ctx);
-    console.log("Canvas dimensions:", ctx.canvas.width, "x", ctx.canvas.height);
+    console.log("Chart data prepared:", chartData.length, "features");
+    console.log("Sample chart data:", chartData.slice(0, 3));
+    console.log(
+      "Chart data with values:",
+      chartData.filter((d) => d.value > 0).length,
+      "regions with data"
+    );
 
-    // Create the choropleth chart
-    chartInstance.current = new ChartJS(ctx, {
+    // Calculate color scale range
+    const values = chartData.map((d) => d.value).filter((v) => v > 0);
+    const maxValue = Math.max(...values);
+    const minValue = Math.min(...values);
+    console.log("Value range:", {
+      minValue,
+      maxValue,
+      totalValues: values.length,
+    });
+
+    if (values.length === 0) {
+      console.error("No valid values found! All regions have 0 emigrants.");
+      return;
+    }
+
+    // Create chart
+    const ctx = chartRef.current.getContext("2d");
+    console.log("Creating Chart.js instance with canvas:", chartRef.current);
+    console.log(
+      "Canvas dimensions:",
+      chartRef.current.width,
+      "x",
+      chartRef.current.height
+    );
+    console.log(
+      "Canvas style dimensions:",
+      chartRef.current.style.width,
+      "x",
+      chartRef.current.style.height
+    );
+
+    chartInstanceRef.current = new ChartJS(ctx, {
       type: "choropleth",
       data: {
-        labels: topoData.features.map(
-          (d) => d.properties.name || d.properties.NAME
+        labels: chartData.map(
+          (d) =>
+            d.feature.properties.adm1_en ||
+            d.feature.properties.NAME_1 ||
+            d.feature.properties.name ||
+            "Unknown"
         ),
         datasets: [
           {
-            label: "Emigrant Density (per 100k)",
-            data: chartData,
-            borderColor: "#f9fafb",
+            label: "Filipino Emigrants",
+            data: chartData.map((d) => ({
+              feature: d.feature,
+              value: d.value,
+            })),
+            backgroundColor: (context) => {
+              if (!context.dataIndex) return "#e5e7eb";
+              const value = context.dataset.data[context.dataIndex]?.value || 0;
+              if (value === 0) return "#374151";
+
+              // Purple gradient scale
+              const ratio = (value - minValue) / (maxValue - minValue);
+              const colors = [
+                "#f3e8ff", // lightest
+                "#e9d5ff",
+                "#d8b4fe",
+                "#c084fc",
+                "#a855f7",
+                "#9333ea",
+                "#7e22ce",
+                "#6b21a8",
+                "#581c87",
+                "#4c1d95", // darkest
+              ];
+              const index = Math.min(
+                Math.floor(ratio * colors.length),
+                colors.length - 1
+              );
+              return colors[index];
+            },
+            borderColor: "#1f2937",
             borderWidth: 1,
           },
         ],
       },
       options: {
-        responsive: true,
+        responsive: false,
         maintainAspectRatio: false,
-        layout: {
-          padding: {
-            top: 20,
-            bottom: 20,
-            left: 20,
-            right: 20,
-          },
-        },
         plugins: {
           title: {
             display: true,
-            text: "Filipino Emigrants by Region (Density per 100,000 population)",
-            color: "#f9fafb",
+            text:
+              viewMode === "filtered" && (yearRange.start || yearRange.end)
+                ? `Filipino Emigrants by Region (${yearRange.start || 1988}-${
+                    yearRange.end || 2020
+                  })`
+                : "Filipino Emigrants by Region of Origin (1988-2020)",
+            color: "#e5e7eb",
             font: {
-              size: 16,
+              size: 18,
               weight: "bold",
+            },
+            padding: {
+              top: 10,
+              bottom: 20,
             },
           },
           legend: {
             display: true,
+            position: "bottom",
             labels: {
-              color: "#f9fafb",
+              color: "#e5e7eb",
+              font: {
+                size: 12,
+              },
+              generateLabels: () => {
+                const colors = [
+                  {
+                    color: "#4c1d95",
+                    label: `${(maxValue * 0.8).toLocaleString()}+ emigrants`,
+                  },
+                  {
+                    color: "#7e22ce",
+                    label: `${(maxValue * 0.6).toLocaleString()} - ${(
+                      maxValue * 0.8
+                    ).toLocaleString()}`,
+                  },
+                  {
+                    color: "#a855f7",
+                    label: `${(maxValue * 0.4).toLocaleString()} - ${(
+                      maxValue * 0.6
+                    ).toLocaleString()}`,
+                  },
+                  {
+                    color: "#c084fc",
+                    label: `${(maxValue * 0.2).toLocaleString()} - ${(
+                      maxValue * 0.4
+                    ).toLocaleString()}`,
+                  },
+                  {
+                    color: "#e9d5ff",
+                    label: `0 - ${(maxValue * 0.2).toLocaleString()}`,
+                  },
+                  { color: "#374151", label: "No data" },
+                ];
+                return colors.map((c) => ({
+                  text: c.label,
+                  fillStyle: c.color,
+                  strokeStyle: "#1f2937",
+                  lineWidth: 1,
+                }));
+              },
             },
           },
           tooltip: {
-            backgroundColor: "rgba(31, 41, 59, 0.95)",
-            titleColor: "#f9fafb",
-            bodyColor: "#f9fafb",
+            backgroundColor: "rgba(0, 0, 0, 0.9)",
+            titleColor: "#fff",
+            bodyColor: "#fff",
             borderColor: "#8b5cf6",
-            borderWidth: 1,
+            borderWidth: 2,
+            padding: 12,
+            displayColors: false,
             callbacks: {
               title: (context) => {
-                return context[0].label;
+                const feature = context[0].raw.feature;
+                return (
+                  feature.properties.adm1_en ||
+                  feature.properties.NAME_1 ||
+                  feature.properties.name ||
+                  "Unknown Region"
+                );
               },
               label: (context) => {
-                const regionName = context.label;
-                const region = regionData[regionName];
-                if (!region)
-                  return `Density: ${context.parsed.v.toFixed(1)} per 100k`;
-
+                const value = context.raw.value || 0;
+                const percentage = stats
+                  ? ((value / stats.totalEmigrants) * 100).toFixed(2)
+                  : 0;
                 return [
-                  `Emigrants: ${region.emigrants.toLocaleString()}`,
-                  `Population: ${region.population.toLocaleString()}`,
-                  `Density: ${context.parsed.v.toFixed(1)} per 100k`,
+                  `Emigrants: ${value.toLocaleString()}`,
+                  `Percentage: ${percentage}%`,
+                  viewMode === "filtered" && (yearRange.start || yearRange.end)
+                    ? `Period: ${yearRange.start || 1988}-${
+                        yearRange.end || 2020
+                      }`
+                    : "Period: 1988-2020",
                 ];
               },
             },
@@ -580,38 +449,98 @@ const PhilippinesChoropleth = ({ data, height = 700 }) => {
           projection: {
             axis: "x",
             projection: "mercator",
-            bounds: {
-              minX: 116,
-              maxX: 128,
-              minY: 4,
-              maxY: 20,
-            },
+            projectionScale: 2.5,
+            projectionOffset: [0, 0],
           },
           color: {
             axis: "x",
-            quantize: 5,
+            type: "color",
+            quantize: 6,
             legend: {
               position: "bottom-right",
               align: "right",
             },
-            range: [
-              "rgba(255, 228, 225, 0.8)", // Lightest
-              "rgba(255, 160, 122, 0.8)", // Light
-              "rgba(255, 69, 0, 0.8)", // Medium
-              "rgba(220, 20, 60, 0.8)", // Dark
-              "rgba(139, 0, 0, 0.8)", // Darkest
-            ],
+            interpolate: (v) => {
+              const colors = [
+                "#f3e8ff",
+                "#e9d5ff",
+                "#c084fc",
+                "#a855f7",
+                "#7e22ce",
+                "#4c1d95",
+              ];
+              const index = Math.min(
+                Math.floor(v * colors.length),
+                colors.length - 1
+              );
+              return colors[index];
+            },
           },
+        },
+        animation: {
+          duration: 1000,
+          easing: "easeInOutQuart",
+        },
+        interaction: {
+          mode: "nearest",
+          intersect: true,
         },
       },
     });
 
+    console.log("Chart.js instance created successfully!");
+    console.log("Chart instance:", chartInstanceRef.current);
+    console.log("Chart type:", chartInstanceRef.current?.config?.type);
+    console.log(
+      "Chart data length:",
+      chartInstanceRef.current?.data?.datasets?.[0]?.data?.length || "No data"
+    );
+    console.log(
+      "Canvas dimensions:",
+      chartRef.current.width,
+      "x",
+      chartRef.current.height
+    );
+    console.log(
+      "Canvas visible:",
+      chartRef.current.offsetWidth,
+      "x",
+      chartRef.current.offsetHeight
+    );
+    console.log(
+      "Chart data points:",
+      chartInstanceRef.current?.data?.datasets?.[0]?.data?.length || "No data"
+    );
+
+    // Cleanup
     return () => {
-      if (chartInstance.current) {
-        chartInstance.current.destroy();
+      if (chartInstanceRef.current) {
+        chartInstanceRef.current.destroy();
       }
     };
-  }, [topoData, data]); // Re-run effect if topoData or data changes
+  }, [geoJSON, regionalData, viewMode, yearRange, loading]);
+
+  const handleViewModeChange = (mode) => {
+    setViewMode(mode);
+    if (mode === "total") {
+      setYearRange({ start: "", end: "" });
+      const totalStats = calculateRegionalStats(
+        getTotalsByRegion(regionalData)
+      );
+      setStats(totalStats);
+    }
+  };
+
+  const handleYearChange = (field, value) => {
+    setYearRange((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleReset = () => {
+    setYearRange({ start: "", end: "" });
+    setViewMode("total");
+    const totalStats = calculateRegionalStats(getTotalsByRegion(regionalData));
+    setStats(totalStats);
+  };
 
   if (loading) {
     return (
@@ -619,260 +548,317 @@ const PhilippinesChoropleth = ({ data, height = 700 }) => {
         style={{
           height: height,
           display: "flex",
+          flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
           background: "var(--bg-secondary)",
           borderRadius: "12px",
-          color: "var(--text-primary)",
+          border: "1px solid var(--border-color)",
+          margin: "20px 0",
+          gap: "15px",
         }}
       >
-        <div>
-          <div className="loader" style={{ margin: "0 auto 20px" }}></div>
-          <p>Loading Philippines map data...</p>
+        <div className="loader"></div>
+        <div style={{ color: "var(--text-primary)", fontSize: "16px" }}>
+          Loading Philippine choropleth map...
         </div>
       </div>
     );
   }
 
-  // Fallback: If Chart.js Geo fails, show a large regional bar chart
-  const renderFallbackChart = () => {
-    const sortedRegions = Object.entries(regionData)
-      .map(([name, data]) => ({
-        name: name.length > 20 ? data.code : name,
-        density: getEmigrantDensity(name),
-        emigrants: data.emigrants,
-        population: data.population,
-      }))
-      .sort((a, b) => b.density - a.density);
-
+  if (error) {
     return (
       <div
         style={{
-          minHeight: "600px",
+          height: height,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
           background: "var(--bg-secondary)",
           borderRadius: "12px",
-          padding: "30px",
           border: "1px solid var(--border-color)",
-          boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
           margin: "20px 0",
+          padding: "40px",
+          textAlign: "center",
         }}
       >
-        <h3
-          style={{
-            color: "var(--text-primary)",
-            textAlign: "center",
-            marginBottom: "25px",
-            fontSize: "20px",
-          }}
+        <div
+          style={{ color: "#ef4444", fontSize: "18px", marginBottom: "10px" }}
         >
-          Filipino Emigrants by Region (Density per 100,000 population)
-        </h3>
-
+          ⚠️ Error Loading Map
+        </div>
+        <div style={{ color: "var(--text-secondary)", fontSize: "14px" }}>
+          {error}
+        </div>
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-            gap: "15px",
-            marginBottom: "20px",
+            color: "var(--text-secondary)",
+            fontSize: "12px",
+            marginTop: "10px",
           }}
         >
-          {sortedRegions.map((region, index) => {
-            const maxDensity = Math.max(...sortedRegions.map((r) => r.density));
-            const widthPercent = (region.density / maxDensity) * 100;
-
-            return (
-              <div
-                key={region.name}
-                style={{
-                  background: "var(--bg-tertiary)",
-                  borderRadius: "8px",
-                  padding: "20px",
-                  border: "1px solid var(--border-color)",
-                  display: "flex",
-                  flexDirection: "column",
-                  justifyContent: "space-between",
-                }}
-              >
-                <div>
-                  <h4
-                    style={{
-                      color: "var(--text-primary)",
-                      margin: "0 0 10px 0",
-                      fontSize: "18px",
-                    }}
-                  >
-                    {region.name}
-                  </h4>
-                  <div
-                    style={{
-                      background: "var(--bg-primary)",
-                      height: "30px",
-                      borderRadius: "15px",
-                      position: "relative",
-                      overflow: "hidden",
-                      marginBottom: "15px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        background: `linear-gradient(90deg, 
-                        ${
-                          region.density > 2500
-                            ? "#8B0000"
-                            : region.density > 2000
-                            ? "#B22222"
-                            : region.density > 1500
-                            ? "#DC143C"
-                            : region.density > 1000
-                            ? "#FF4500"
-                            : region.density > 700
-                            ? "#FF6347"
-                            : region.density > 500
-                            ? "#FF7F50"
-                            : region.density > 300
-                            ? "#FFA07A"
-                            : region.density > 150
-                            ? "#FFB6C1"
-                            : "#FFE4E1"
-                        }, 
-                        ${region.density > 1000 ? "#FF4500" : "#FFB6C1"})`,
-                        width: `${widthPercent}%`,
-                        height: "100%",
-                        borderRadius: "15px",
-                        transition: "width 1s ease-in-out",
-                      }}
-                    ></div>
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: "50%",
-                        left: "10px",
-                        transform: "translateY(-50%)",
-                        color: "white",
-                        fontWeight: "bold",
-                        fontSize: "14px",
-                        textShadow: "1px 1px 2px rgba(0,0,0,0.8)",
-                      }}
-                    >
-                      {region.density.toFixed(1)} per 100k
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  style={{ fontSize: "14px", color: "var(--text-secondary)" }}
-                >
-                  <div>Emigrants: {region.emigrants.toLocaleString()}</div>
-                  <div>Population: {region.population.toLocaleString()}</div>
-                </div>
-              </div>
-            );
-          })}
+          Please ensure philippines-regions.geojson is in the public folder
         </div>
       </div>
     );
-  };
+  }
 
   return (
-    <div className="philippines-choropleth-container">
-      {/* Toggle Button */}
+    <div
+      className="choropleth-container"
+      style={{
+        background: "var(--bg-secondary)",
+        borderRadius: "12px",
+        padding: "25px",
+        border: "1px solid var(--border-color)",
+        boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
+        margin: "20px 0",
+      }}
+    >
+      {/* View Mode Toggle and Filters */}
       <div
+        className="choropleth-controls"
         style={{
-          textAlign: "center",
-          marginBottom: "20px",
           display: "flex",
-          justifyContent: "center",
+          flexDirection: "column",
           gap: "15px",
-          alignItems: "center",
+          marginBottom: "25px",
         }}
       >
-        <button
-          onClick={() => setShowFallback(false)}
-          style={{
-            background: !showFallback
-              ? "var(--accent-color)"
-              : "var(--bg-tertiary)",
-            color: "var(--text-primary)",
-            border: "1px solid var(--border-color)",
-            padding: "10px 20px",
-            borderRadius: "8px",
-            cursor: "pointer",
-            fontSize: "14px",
-            fontWeight: "bold",
-          }}
-        >
-          🗺️ Geographic Map
-        </button>
-        <button
-          onClick={() => setShowFallback(true)}
-          style={{
-            background: showFallback
-              ? "var(--accent-color)"
-              : "var(--bg-tertiary)",
-            color: "var(--text-primary)",
-            border: "1px solid var(--border-color)",
-            padding: "10px 20px",
-            borderRadius: "8px",
-            cursor: "pointer",
-            fontSize: "14px",
-            fontWeight: "bold",
-          }}
-        >
-          📊 Regional Chart
-        </button>
-      </div>
-
-      {/* Conditional Rendering */}
-      {showFallback ? (
-        renderFallbackChart()
-      ) : (
+        {/* View Mode Buttons */}
         <div
           style={{
-            height: height,
-            minHeight: "650px",
-            width: "100%",
-            background: "var(--bg-secondary)",
-            borderRadius: "12px",
-            padding: "30px",
-            border: "1px solid var(--border-color)",
-            boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
-            margin: "20px 0",
+            display: "flex",
+            gap: "10px",
+            flexWrap: "wrap",
+            alignItems: "center",
           }}
         >
-          <canvas
-            ref={chartRef}
+          <button
+            onClick={() => handleViewModeChange("total")}
+            className={`view-mode-btn ${viewMode === "total" ? "active" : ""}`}
             style={{
-              width: "100%",
-              height: "100%",
-              minHeight: "580px",
-              display: "block",
+              background:
+                viewMode === "total" ? "#8b5cf6" : "var(--bg-tertiary)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-color)",
+              padding: "10px 20px",
+              borderRadius: "8px",
+              cursor: "pointer",
+              fontSize: "14px",
+              fontWeight: viewMode === "total" ? "bold" : "normal",
+              transition: "all 0.3s ease",
             }}
-          />
+          >
+            📊 Total (1988-2020)
+          </button>
+          <button
+            onClick={() => handleViewModeChange("filtered")}
+            className={`view-mode-btn ${
+              viewMode === "filtered" ? "active" : ""
+            }`}
+            style={{
+              background:
+                viewMode === "filtered" ? "#8b5cf6" : "var(--bg-tertiary)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border-color)",
+              padding: "10px 20px",
+              borderRadius: "8px",
+              cursor: "pointer",
+              fontSize: "14px",
+              fontWeight: viewMode === "filtered" ? "bold" : "normal",
+              transition: "all 0.3s ease",
+            }}
+          >
+            📅 Year Range Filter
+          </button>
         </div>
-      )}
 
-      {/* Additional Info */}
+        {/* Year Range Inputs */}
+        {viewMode === "filtered" && (
+          <div
+            className="year-filter-inputs"
+            style={{
+              display: "flex",
+              gap: "15px",
+              flexWrap: "wrap",
+              alignItems: "center",
+              padding: "15px",
+              background: "var(--bg-tertiary)",
+              borderRadius: "8px",
+              border: "1px solid var(--border-color)",
+            }}
+          >
+            <div
+              style={{ display: "flex", flexDirection: "column", gap: "5px" }}
+            >
+              <label
+                style={{
+                  color: "var(--text-secondary)",
+                  fontSize: "12px",
+                  fontWeight: "bold",
+                }}
+              >
+                Start Year:
+              </label>
+              <input
+                type="number"
+                min="1988"
+                max="2020"
+                placeholder="1988"
+                value={yearRange.start}
+                onChange={(e) => handleYearChange("start", e.target.value)}
+                style={{
+                  background: "var(--bg-primary)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-color)",
+                  padding: "8px 12px",
+                  borderRadius: "6px",
+                  fontSize: "14px",
+                  width: "100px",
+                }}
+              />
+            </div>
+            <div
+              style={{ display: "flex", flexDirection: "column", gap: "5px" }}
+            >
+              <label
+                style={{
+                  color: "var(--text-secondary)",
+                  fontSize: "12px",
+                  fontWeight: "bold",
+                }}
+              >
+                End Year:
+              </label>
+              <input
+                type="number"
+                min="1988"
+                max="2020"
+                placeholder="2020"
+                value={yearRange.end}
+                onChange={(e) => handleYearChange("end", e.target.value)}
+                style={{
+                  background: "var(--bg-primary)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-color)",
+                  padding: "8px 12px",
+                  borderRadius: "6px",
+                  fontSize: "14px",
+                  width: "100px",
+                }}
+              />
+            </div>
+            <button
+              onClick={handleReset}
+              style={{
+                background: "var(--bg-primary)",
+                color: "var(--text-primary)",
+                border: "1px solid var(--border-color)",
+                padding: "8px 16px",
+                borderRadius: "6px",
+                cursor: "pointer",
+                fontSize: "14px",
+                marginTop: "18px",
+                transition: "all 0.3s ease",
+              }}
+            >
+              🔄 Reset
+            </button>
+          </div>
+        )}
+
+        {/* Statistics Display */}
+        {stats && (
+          <div
+            className="choropleth-stats"
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+              gap: "10px",
+              padding: "15px",
+              background: "var(--bg-tertiary)",
+              borderRadius: "8px",
+              border: "1px solid var(--border-color)",
+            }}
+          >
+            <div style={{ textAlign: "center" }}>
+              <div style={{ color: "var(--text-secondary)", fontSize: "12px" }}>
+                Total Emigrants
+              </div>
+              <div
+                style={{
+                  color: "#8b5cf6",
+                  fontSize: "18px",
+                  fontWeight: "bold",
+                }}
+              >
+                {stats.totalEmigrants.toLocaleString()}
+              </div>
+            </div>
+            <div style={{ textAlign: "center" }}>
+              <div style={{ color: "var(--text-secondary)", fontSize: "12px" }}>
+                Regions
+              </div>
+              <div
+                style={{
+                  color: "#8b5cf6",
+                  fontSize: "18px",
+                  fontWeight: "bold",
+                }}
+              >
+                {stats.totalRegions}
+              </div>
+            </div>
+            <div style={{ textAlign: "center" }}>
+              <div style={{ color: "var(--text-secondary)", fontSize: "12px" }}>
+                Top Region
+              </div>
+              <div
+                style={{
+                  color: "#8b5cf6",
+                  fontSize: "14px",
+                  fontWeight: "bold",
+                }}
+              >
+                {stats.topRegion?.region || "N/A"}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Chart Canvas */}
       <div
         style={{
-          marginTop: "20px",
-          padding: "15px",
-          background: "var(--bg-tertiary)",
-          borderRadius: "8px",
-          fontSize: "14px",
-          color: "var(--text-secondary)",
+          height: "700px",
+          width: "100%",
+          position: "relative",
+          overflow: "visible",
         }}
       >
-        <strong style={{ color: "var(--text-primary)" }}>
-          🗺️ Professional Choropleth Map:
-        </strong>
-        <br />
-        • Built with Chart.js Geo library for accurate geographic visualization
-        <br />
-        • Hover over regions to see detailed emigrant statistics
-        <br />
-        • Color intensity represents emigrant density per 100,000 population
-        <br />• Uses real geographic boundary data when available
+        <canvas ref={chartRef} width="900" height="600" />
       </div>
+
+      {/* Debug Info */}
+      {!loading && (
+        <div
+          style={{
+            marginTop: "10px",
+            padding: "10px",
+            background: "var(--bg-tertiary)",
+            borderRadius: "8px",
+            fontSize: "12px",
+            color: "var(--text-secondary)",
+          }}
+        >
+          <strong>Debug Info:</strong> GeoJSON Features:{" "}
+          {geoJSON?.features?.length || 0} | Regional Data:{" "}
+          {regionalData.length} | Canvas: {chartRef.current ? "✓" : "✗"} | Chart
+          Instance: {chartInstanceRef.current ? "✓" : "✗"}
+        </div>
+      )}
     </div>
   );
 };
