@@ -27,6 +27,7 @@ node_modules/
 *.njsproj
 *.sln
 *.sw?
+*.md
 
 # Firebase configuration (contains API keys)
 src/firebase.js
