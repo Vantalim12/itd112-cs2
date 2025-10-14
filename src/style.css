@@ -183,8 +183,10 @@ body {
   margin-left: var(--sidebar-width);
   padding: 30px;
   background-color: transparent;
-  height: 100vh;
-  overflow-y: auto;
+  /* Use min-height so tall charts don't get clipped inside a fixed viewport */
+  min-height: 100vh;
+  height: auto;
+  overflow-y: visible;
 }
 
 .content-header {
@@ -573,6 +575,27 @@ body {
 .choropleth-container {
   position: relative;
   width: 100%;
+}
+
+/* Nivo Choropleth hardening - ensure parents provide concrete height */
+.choropleth-map-container {
+  width: 100%;
+  min-height: 480px;
+  height: 700px; /* default desired height */
+}
+
+.choropleth-map-container > div {
+  height: 100% !important; /* force responsive svg to fill container */
+}
+
+.nivo-choropleth {
+  height: 100% !important;
+}
+
+.nivo-choropleth svg {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
 }
 
 .choropleth-controls {

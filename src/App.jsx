@@ -36,7 +36,7 @@ import CSVUpload from "./components/CSVUpload";
 import RealDataUploader from "./components/RealDataUploader";
 import CandlestickChart from "./components/CandlestickChart";
 import SpanChart from "./components/SpanChart";
-import ChoroplethMap from "./components/ChoroplethMap";
+import ChoroplethMap from "./components/charts/ChoroplethMap";
 import {
   getCivilStatusData,
   getSexData,
@@ -1042,10 +1042,10 @@ function App() {
                         </h3>
                         <p className="chart-description">
                           Interactive map showing Filipino emigrant distribution
-                          across Philippine regions (1988-2020). Filter by year
-                          range to explore temporal patterns.
+                          across Philippine regions. Hover over regions to see
+                          detailed information and emigrant counts.
                         </p>
-                        <ChoroplethMap data={regionalData} height={700} />
+                        <ChoroplethMap height={700} />
                       </div>
                     )}
                   </div>

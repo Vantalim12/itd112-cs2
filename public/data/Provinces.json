@@ -1,0 +1,88 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "ADM1_PCODE": "PH-00",
+        "NAME_1": "National Capital Region"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [120.9, 14.7],
+            [121.1, 14.7],
+            [121.1, 14.5],
+            [120.9, 14.5],
+            [120.9, 14.7]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ADM1_PCODE": "PH-03", "NAME_1": "Central Luzon" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [119.5, 15.7],
+            [121.0, 15.7],
+            [121.0, 14.8],
+            [119.5, 14.8],
+            [119.5, 15.7]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ADM1_PCODE": "PH-05", "NAME_1": "Bicol Region" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [122.2, 14.6],
+            [124.8, 14.6],
+            [124.8, 12.2],
+            [122.2, 12.2],
+            [122.2, 14.6]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ADM1_PCODE": "PH-07", "NAME_1": "Central Visayas" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [123.2, 11.8],
+            [125.4, 11.8],
+            [125.4, 9.2],
+            [123.2, 9.2],
+            [123.2, 11.8]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "ADM1_PCODE": "PH-04A", "NAME_1": "CALABARZON" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [120.6, 14.6],
+            [121.8, 14.6],
+            [121.8, 13.0],
+            [120.6, 13.0],
+            [120.6, 14.6]
+          ]
+        ]
+      }
+    }
+  ]
+}
